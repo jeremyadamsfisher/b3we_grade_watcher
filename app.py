@@ -9,34 +9,13 @@ app = FastAPI()
 
 URL = "https://sokogakuen.org/grades26wi.html"
 
-def get_status():
-    try:
-        response = requests.get(URL, timeout=15)
-        response.raise_for_status()
-        
-        # Strip HTML to plain text
-        clean_text = re.sub(r"<.*?>", "|", response.text)
-        
-        # Find all Rustigan entries; B3WE is the last one in the file
-        matches = re.findall(r"Rustigan.*?\|([^|]+)\|", clean_text, re.IGNORECASE | re.DOTALL)
-        
-        if matches:
-            # Clean the last match: remove parens and spaces
-            grade_cell = matches[-1].strip().replace("&nbsp;", "").replace(")", "").strip()
-            # If there's a number, grades are out
-            if any(char.isdigit() for char in grade_cell):
-                return True
-        return False
-    except Exception:
-        return False
-
 @app.get("/", response_class=HTMLResponse)
 def index():
-    released = get_status()
+    released = True
     
-    # Logic for the box appearance
+    # UI Logic
     bg_color = "#238636" if released else "#161b22"
-    text_color = "white" if released else "#484f58"
+    text_color = "white" if released else "#8b949e"
     label = "GRADES RELEASED" if released else "Waiting for B3WE..."
     border = "none" if released else "1px solid #30363d"
 
@@ -45,22 +24,39 @@ def index():
     <html>
     <head>
         <title>B3WE Status</title>
-        <meta http-equiv="refresh" content="900"> <style>
+        <meta http-equiv="refresh" content="900">
+        <style>
             body {{ 
                 margin: 0; background: #0d1117; display: flex; 
-                align-items: center; justify-content: center; height: 100vh; 
-                font-family: sans-serif; 
+                flex-direction: column; align-items: center; 
+                justify-content: center; height: 100vh; 
+                font-family: -apple-system, sans-serif; 
             }}
             .box {{ 
-                width: 300px; height: 200px; display: flex; 
-                align-items: center; justify-content: center; border-radius: 20px; 
-                font-weight: bold; font-size: 1.5rem; text-align: center;
+                width: 320px; height: 180px; display: flex; 
+                align-items: center; justify-content: center; border-radius: 16px; 
+                font-weight: bold; font-size: 1.4rem; text-align: center;
                 background: {bg_color}; color: {text_color}; border: {border};
+                margin-bottom: 20px;
+            }}
+            .btn {{
+                padding: 12px 24px;
+                background: #21262d;
+                color: #c9d1d9;
+                text-decoration: none;
+                border-radius: 6px;
+                border: 1px solid #30363d;
+                font-size: 0.9rem;
+                transition: background 0.2s;
+            }}
+            .btn:hover {{
+                background: #30363d;
             }}
         </style>
     </head>
     <body>
         <div class="box">{label}</div>
+        <a href="{URL}" class="btn" target="_blank">Open Soko Gakuen Site</a>
     </body>
     </html>
     """
