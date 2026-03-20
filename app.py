@@ -9,71 +9,58 @@ app = FastAPI()
 
 URL = "https://sokogakuen.org/grades26wi.html"
 
-def fetch_grade_status():
+def get_status():
     try:
         response = requests.get(URL, timeout=15)
         response.raise_for_status()
+        
+        # Strip HTML to plain text
         clean_text = re.sub(r"<.*?>", "|", response.text)
         
-        # Finding all Rustigan sections; B3WE is the last one
+        # Find all Rustigan entries; B3WE is the last one in the file
         matches = re.findall(r"Rustigan.*?\|([^|]+)\|", clean_text, re.IGNORECASE | re.DOTALL)
         
-        is_released = False
-        raw_data = matches[-1].strip().replace("&nbsp;", "").replace(")", "").strip() if matches else ""
-        
-        # If the cell contains digits, grades are posted
-        if any(char.isdigit() for char in raw_data):
-            is_released = True
-            
-        return {"status": "success", "released": is_released, "data": raw_data}
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
-
-@app.get("/check-grades")
-def check_endpoint():
-    return fetch_grade_status()
+        if matches:
+            # Clean the last match: remove parens and spaces
+            grade_cell = matches[-1].strip().replace("&nbsp;", "").replace(")", "").strip()
+            # If there's a number, grades are out
+            if any(char.isdigit() for char in grade_cell):
+                return True
+        return False
+    except Exception:
+        return False
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    return """
+    released = get_status()
+    
+    # Logic for the box appearance
+    bg_color = "#238636" if released else "#161b22"
+    text_color = "white" if released else "#484f58"
+    label = "GRADES RELEASED" if released else "Waiting for B3WE..."
+    border = "none" if released else "1px solid #30363d"
+
+    return f"""
     <!DOCTYPE html>
     <html>
     <head>
-        <title>B3WE Grade Watcher</title>
-        <style>
-            body { font-family: system-ui; background: #0d1117; color: #c9d1d9; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
-            .card { background: #161b22; padding: 3rem; border-radius: 1rem; border: 1px solid #30363d; text-align: center; width: 350px; }
-            .status { margin: 2rem 0; padding: 1.2rem; border-radius: 0.5rem; font-weight: bold; font-size: 1.1rem; }
-            .waiting { background: #0d1117; color: #8b949e; border: 1px solid #30363d; }
-            .active { background: #238636; color: #fff; border: 1px solid #2ea043; box-shadow: 0 0 20px rgba(35, 134, 54, 0.4); }
-            button { background: #21262d; color: #c9d1d9; border: 1px solid #30363d; padding: 10px 20px; border-radius: 6px; cursor: pointer; }
+        <title>B3WE Status</title>
+        <meta http-equiv="refresh" content="900"> <style>
+            body {{ 
+                margin: 0; background: #0d1117; display: flex; 
+                align-items: center; justify-content: center; height: 100vh; 
+                font-family: sans-serif; 
+            }}
+            .box {{ 
+                width: 300px; height: 200px; display: flex; 
+                align-items: center; justify-content: center; border-radius: 20px; 
+                font-weight: bold; font-size: 1.5rem; text-align: center;
+                background: {bg_color}; color: {text_color}; border: {border};
+            }}
         </style>
     </head>
     <body>
-        <div class="card">
-            <h2>B3WE Tracker</h2>
-            <div id="st" class="status waiting">Syncing...</div>
-            <button onclick="Notification.requestPermission()">Enable Notifications</button>
-        </div>
-        <script>
-            async function check() {
-                const res = await fetch('/check-grades');
-                const data = await res.json();
-                const el = document.getElementById('st');
-                if(data.released) {
-                    el.innerText = "GRADES OUT!";
-                    el.className = "status active";
-                    if(Notification.permission === 'granted') {
-                        new Notification("B3WE Grades Released!", { body: data.data });
-                    }
-                } else {
-                    el.innerText = "Still Waiting...";
-                    el.className = "status waiting";
-                }
-            }
-            setInterval(check, 900000);
-            check();
-        </script>
+        <div class="box">{label}</div>
     </body>
     </html>
     """
